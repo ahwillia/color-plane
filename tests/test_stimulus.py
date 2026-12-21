@@ -19,6 +19,13 @@ SRGB_TO_XYZ = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522
 def S():
     c = MiniRacer()
     c.eval("var window = globalThis;")
+    c.eval("""var atob = function (s) {
+      var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', out = [], buf = 0, bits = 0;
+      for (var i = 0; i < s.length; i++) { var c = s[i]; if (c === '=') break;
+        buf = ((buf << 6) | A.indexOf(c)) & 0xffffff; bits += 6;
+        if (bits >= 8) { bits -= 8; out.push(String.fromCharCode((buf >> bits) & 255)); } }
+      return out.join(''); };""")
+    c.eval(open(os.path.join(ROOT, "blob_data.js")).read())
     c.eval(open(os.path.join(ROOT, "stimulus.js")).read())
     return lambda expr: json.loads(c.eval(f"JSON.stringify({expr})"))
 
@@ -65,27 +72,67 @@ def test_surround_luminances_are_the_papers(S):
         assert abs(gx - x) < 1e-6 and abs(gy - y) < 1e-6 and abs(gY - k["PLANE_Y"] * Y / 95.337) < 1e-5
 
 
+def maps(S, kind, k):
+    n = S("STIMULUS._const")["SIZE"]
+    m = S(f"(s => ({{ cover: Array.from(s.cover), shade: Array.from(s.shade), room: Array.from(s.room) }}))(STIMULUS._shape('{kind}', {k}))")
+    return [np.array(m[key]).reshape(n, n) for key in ("cover", "shade", "room")]
+
+
 @pytest.mark.parametrize("kind", ["blob", "disc"])
 def test_images(S, kind):
     k = S("STIMULUS._const")
     n = k["SIZE"]
-    sh = S(f"(s => ({{ cover: Array.from(s.cover), shade: Array.from(s.shade) }}))(STIMULUS._shape('{kind}'))")
-    cover, shade = np.array(sh["cover"]).reshape(n, n), np.array(sh["shade"]).reshape(n, n)
-    assert cover.min() == 0 and cover.max() == 1 and abs(shade.max() - 1) < 1e-12 and shade.min() >= 0
-    ii, jj = np.nonzero(cover > 0)                           # the shape stays inside its 2.5 deg box, clear of the room's edge
-    assert ii.min() >= (n - k["BLOB_D"]) / 2 - 1 and ii.max() <= (n + k["BLOB_D"]) / 2 and jj.min() >= (n - k["BLOB_D"]) / 2 - 1
-    assert 0.45 < (cover > 0.5).mean() / (np.pi * (k["BLOB_D"] / 2) ** 2 / n ** 2) <= 1.001
-    if kind == "blob":
-        assert 0.4 < shade[cover == 1].min() < 0.75           # shaded, but nowhere near black
-    else:
-        assert (shade[cover > 0] == 1).all()
     xy = [0.3, -0.6]
-    im = S(f"(im => ({{ rgb: Array.from(im.rgb), log: im.log }}))(STIMULUS.image({json.dumps(xy)}, 0, null, {{ stimulus: '{kind}' }}))")
-    rgb, col = np.array(im["rgb"]).reshape(n, n, 3), np.array(S(f"STIMULUS._rgbOf(STIMULUS._wOf({json.dumps(xy)}))"))
-    assert np.allclose(rgb[0, 0], k["ROOM"]) and np.allclose(rgb[cover == 0], k["ROOM"])
-    assert np.allclose(rgb[cover == 1], shade[cover == 1][:, None] * col)
-    assert rgb.min() >= 0 and rgb.max() <= 1
-    assert np.allclose(im["log"]["rgb"], col, atol=1e-6) and np.allclose(im["log"]["w"], np.array(xy) * k["W_RANGE"], atol=1e-6)
-    # a pure function: the three images of a trial differ only in colour
-    again = S(f"Array.from(STIMULUS.image({json.dumps(xy)}, 2, null, {{ stimulus: '{kind}' }}).rgb)")
-    assert again == im["rgb"]
+    col = np.array(S(f"STIMULUS._rgbOf(STIMULUS._wOf({json.dumps(xy)}))"))
+    for pos in range(3):
+        cover, shade, room = maps(S, kind, pos)
+        assert cover.min() == 0 and cover.max() == 1
+        im = S(f"(im => ({{ rgb: Array.from(im.rgb), log: im.log }}))(STIMULUS.image({json.dumps(xy)}, {pos}, null, {{ stimulus: '{kind}' }}))")
+        rgb = np.array(im["rgb"]).reshape(n, n, 3)
+        assert np.allclose(rgb, (cover * shade)[..., None] * col + ((1 - cover) * room)[..., None] * np.array(k["ROOM"]))
+        assert rgb.min() >= 0 and rgb.max() <= 1
+        assert np.allclose(im["log"]["rgb"], col, atol=1e-6) and np.allclose(im["log"]["w"], np.array(xy) * k["W_RANGE"], atol=1e-6)
+        again = S(f"Array.from(STIMULUS.image({json.dumps(xy)}, {pos}, null, {{ stimulus: '{kind}' }}).rgb)")
+        assert again == im["rgb"]                             # a pure function of the point and the position
+
+
+def test_disc(S):
+    k = S("STIMULUS._const")
+    n = k["SIZE"]
+    cover, shade, room = maps(S, "disc", 0)
+    assert (shade[cover > 0] == 1).all() and (room == 1).all()
+    assert abs(cover.sum() / (np.pi * (k["BLOB_D"] / 2) ** 2) - 1) < 0.001
+    for pos in (1, 2):                                        # the same at every position
+        assert all(np.array_equal(a, b) for a, b in zip(maps(S, "disc", pos), (cover, shade, room)))
+
+
+def test_blob_maps(S):
+    k = S("STIMULUS._const")
+    n = k["SIZE"]
+    yy, xx = np.mgrid[:n, :n]
+    all_cover = []
+    for pos in range(3):
+        cover, shade, room = maps(S, "blob", pos)
+        full = cover == 1
+        all_cover.append(cover)
+        # the blob is about 2.5 deg in a 3.3 deg room, and clear of the room's edge
+        ii, jj = np.nonzero(cover > 0.5)
+        assert ii.min() > 4 and jj.min() > 4 and ii.max() < n - 5 and jj.max() < n - 5
+        width, height = jj.max() - jj.min() + 1, ii.max() - ii.min() + 1
+        assert 0.70 < width / n < 0.85 and 0.70 < height / n < 0.85
+        # a colour's nominal value is the light from the central disc the paper measured: shade averages 1 there
+        cy, cx = ii.mean(), jj.mean()
+        spot = full & (np.hypot(yy - cy, xx - cx) < 0.27 * n / 2)
+        assert abs(shade[spot].mean() - 1) < 0.02
+        assert 0.2 < shade[full].min() and shade.max() < 1.25
+        # the cube: back wall 1, side walls darker, nothing far brighter
+        assert abs(np.median(room[cover == 0]) - 1) < 0.03 and 0.55 < room[cover == 0].min() and room.max() < 1.1
+    # seen from different sides: the three positions' images are not the same
+    assert np.abs(all_cover[1] - all_cover[2]).mean() > 0.005 and np.abs(all_cover[0] - all_cover[1]).mean() > 0.005
+
+
+def test_brightest_blob_pixel_is_inside_srgb(S):
+    g = np.linspace(-1, 1, 21)
+    rgb = np.array([S(f"STIMULUS._rgbOf(STIMULUS._wOf([{a}, {b}]))") for a in g for b in g])
+    top = max(maps(S, "blob", pos)[1].max() for pos in range(3))
+    assert rgb.max() * top < 1 and top > 1.1
