@@ -1,0 +1,6 @@
+analysis/cache/
+_local.html
+__pycache__/
+.pytest_cache/
+data/
+*.png

@@ -1,0 +1,5 @@
+# Only for the analysis and the tests: the task itself needs nothing but a browser.
+numpy
+matplotlib
+pytest
+mini-racer      # the tests run stimulus.js from Python
