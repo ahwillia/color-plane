@@ -84,7 +84,7 @@ window.STIMULUS = (() => {
     config: {
       gamma: "srgb", dither: true, aperture: "square", gap_px: 8,
       fixation_ms: 500, view_ms: 1000, blank_ms: 1500,                 // the paper's timing (its 0.2 s blanks are left out)
-      n_trials: 500, break_every: 100,
+      n_trials: 500, break_every: 100, n_practice: 5,
       gamma_match: "log", card_match: "log",                           // both only recorded
       // Published thresholds are about 0.03 (centre) to 0.17 (corners) in W, so 0.2 starts above threshold nearly everywhere.
       // 25 references at a time (not 50), so the first ones retire sooner and later ones start near threshold.
