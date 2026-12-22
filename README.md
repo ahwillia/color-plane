@@ -23,7 +23,7 @@ Address options: `?stimulus=disc` (flat discs on uniform squares instead of the 
 `&card_match=off`, `&gamma_match=off`. `?check=1` tests the stimulus set and lists its fingerprints.
 
 **If an image looks wrong:** open the page with `?debug=1`. The images then stay up until you answer, and pressing
-**C** before answering saves what the three canvases hold and says whether it is what the code computed. Take a
+**C** before answering saves a PNG of what the three canvases hold and says whether it is what the code computed. Take a
 screenshot and a photo of the screen too. Debug sessions are not data.
 
 **Viewing distance.** The paper's blobs were 2.5° across. Here a blob is about 200 device pixels across, so its size
