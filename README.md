@@ -22,6 +22,10 @@ only recorded. At the end the session is downloaded as a `.jsonl` file.
 Address options: `?stimulus=disc` (flat discs on uniform squares instead of the blobs), `&trials=200`, `&subject=…&lock=1`,
 `&card_match=off`, `&gamma_match=off`. `?check=1` tests the stimulus set and lists its fingerprints.
 
+**If an image looks wrong:** open the page with `?debug=1`. The images then stay up until you answer, and pressing
+**C** before answering saves what the three canvases hold and says whether it is what the code computed. Take a
+screenshot and a photo of the screen too. Debug sessions are not data.
+
 **Viewing distance.** The paper's blobs were 2.5° across. Here a blob is about 200 device pixels across, so its size
 depends on the screen. For 2.5°, sit at about 18 × the image width in millimetres that the size check saves
 (`card_match.image_mm` in the session header). Rough values:

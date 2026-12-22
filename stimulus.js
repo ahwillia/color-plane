@@ -88,7 +88,7 @@ window.STIMULUS = (() => {
       gamma_match: "log", card_match: "log",                           // both only recorded
       // Published thresholds are about 0.03 (centre) to 0.17 (corners) in W, so 0.2 starts above threshold nearly everywhere.
       // 25 references at a time (not 50), so the first ones retire sooner and later ones start near threshold.
-      interleaved: { alpha: 0.2, K: 25 },
+      interleaved: { alpha: 0.2, K: 25 },                              // the core's staircases aim at 85% correct
       catch_distance: 0.5,                                             // attention checks: obvious, but not across the whole plane
     },
     background: () => BACKGROUND,
